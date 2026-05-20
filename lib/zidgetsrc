@@ -9,8 +9,8 @@
 : ${ZIDGETS_HOME:=$HOME/.zidgets}
 : ${ZIDGETS_WIDGETS:=$ZIDGETS_HOME/widgets}
 : ${ZIDGETS_RC:=$HOME/.zidgetsrc}
-: ${ZIDGETS_WIKI:=https://github.com/Ideademic/Zidgets/wiki}
-export ZIDGETS_HOME ZIDGETS_WIDGETS ZIDGETS_RC ZIDGETS_WIKI
+: ${ZIDGETS_DOCS_URL:=https://github.com/Ideademic/Zidgets/tree/main/docs}
+export ZIDGETS_HOME ZIDGETS_WIDGETS ZIDGETS_RC ZIDGETS_DOCS_URL
 
 # --- OhMyZsh compatibility shims ------------------------------------------
 # Many OMZ plugins read $ZSH and $ZSH_CUSTOM to find their assets, so we

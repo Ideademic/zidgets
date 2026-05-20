@@ -9,7 +9,7 @@ ZIDGETS_VERSION="0.1.0"
 ZIDGETS_HOME="${ZIDGETS_HOME:-$HOME/.zidgets}"
 ZIDGETS_WIDGETS="${ZIDGETS_WIDGETS:-$ZIDGETS_HOME/widgets}"
 ZIDGETS_RC="${ZIDGETS_RC:-$HOME/.zidgetsrc}"
-ZIDGETS_WIKI="${ZIDGETS_WIKI:-https://github.com/Ideademic/Zidgets/wiki}"
+ZIDGETS_DOCS_URL="${ZIDGETS_DOCS_URL:-https://github.com/Ideademic/Zidgets/tree/main/docs}"
 ZIDGETS_REPO_URL="https://github.com/Ideademic/Zidgets"
 
 # Where the zidgetsrc template lives. Brew sets this via wrapper; otherwise
@@ -47,7 +47,8 @@ ${C_BOLD}commands:${C_RESET}
   ${C_GREEN}install${C_RESET}, ${C_GREEN}i${C_RESET} ${C_DIM}<link>${C_RESET}     install a widget from a git URL or raw file URL
   ${C_GREEN}remove${C_RESET},  ${C_GREEN}r${C_RESET} ${C_DIM}<name>${C_RESET}     remove an installed widget
   ${C_GREEN}source${C_RESET},  ${C_GREEN}s${C_RESET}              re-source ~/.zidgetsrc in the current shell
-  ${C_GREEN}help${C_RESET},    ${C_GREEN}h${C_RESET} ${C_DIM}/ wiki, w${C_RESET}  open the Zidgets wiki
+  ${C_GREEN}help${C_RESET},    ${C_GREEN}h${C_RESET}              show this help
+  ${C_GREEN}docs${C_RESET},    ${C_GREEN}d${C_RESET}              open the Zidgets docs
 
 ${C_BOLD}setup:${C_RESET}
   ${C_GREEN}init${C_RESET}                  install ~/.zidgetsrc and wire it into ~/.zshrc
@@ -75,7 +76,7 @@ ${C_BOLD}or skip the CLI:${C_RESET}
   \$EDITOR ~/.zidgets/widgets/myhack/myhack.plugin.zsh
   zidgets s   ${C_DIM}# re-source${C_RESET}
 
-${C_DIM}wiki: ${ZIDGETS_WIKI}${C_RESET}
+${C_DIM}docs: ${ZIDGETS_DOCS_URL}${C_RESET}
 EOF
 }
 
@@ -393,14 +394,14 @@ EOF
 
 # --- wiki / help docs -----------------------------------------------------
 cmd_wiki() {
-  msg "${C_BOLD}Zidgets wiki:${C_RESET} ${C_CYAN}${ZIDGETS_WIKI}${C_RESET}"
+  msg "${C_BOLD}Zidgets docs:${C_RESET} ${C_CYAN}${ZIDGETS_DOCS_URL}${C_RESET}"
   local opener=""
   if   command -v open       >/dev/null 2>&1; then opener="open"
   elif command -v xdg-open   >/dev/null 2>&1; then opener="xdg-open"
   elif command -v wslview    >/dev/null 2>&1; then opener="wslview"
   fi
   if [[ -n "$opener" ]]; then
-    "$opener" "$ZIDGETS_WIKI" >/dev/null 2>&1 &!
+    "$opener" "$ZIDGETS_DOCS_URL" >/dev/null 2>&1 &!
   else
     msg "${C_DIM}no browser opener found. open the URL above manually.${C_RESET}"
   fi
@@ -464,7 +465,7 @@ main() {
     i|install|add)            cmd_install "$@" ;;
     r|rm|remove|uninstall)    cmd_remove "$@" ;;
     s|source)                 cmd_source "$@" ;;
-    w|wiki)                   cmd_wiki "$@" ;;
+    d|docs)                   cmd_wiki "$@" ;;
     init|setup)               cmd_init "$@" ;;
     *)                        err "unknown command: $cmd"; print "" >&2; cmd_help >&2; return 2 ;;
   esac

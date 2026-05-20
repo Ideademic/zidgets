@@ -49,8 +49,8 @@ zidgets source
 
 ## Next steps
 
-- **[Installation](Installation)** — getting brew set up, the `init` command, what gets written where
-- **[Commands](Commands)** — the full command surface
-- **[Creating Widgets](Creating-Widgets)** — write your own widget (alias pack, prompt, completion helper, whatever)
-- **[OMZ Compatibility](OMZ-Compatibility)** — what works, what doesn't, why
-- **[FAQ](FAQ)** — the questions that come up
+- **[Installation](Installation.md)** — getting brew set up, the `init` command, what gets written where
+- **[Commands](Commands.md)** — the full command surface
+- **[Creating Widgets](Creating-Widgets.md)** — write your own widget (alias pack, prompt, completion helper, whatever)
+- **[OMZ Compatibility](OMZ-Compatibility.md)** — what works, what doesn't, why
+- **[FAQ](FAQ.md)** — the questions that come up

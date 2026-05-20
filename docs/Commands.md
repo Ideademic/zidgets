@@ -9,7 +9,7 @@ zidgets install   | i <link>  # install a widget
 zidgets remove    | r <name>  # remove a widget
 zidgets source    | s         # re-source ~/.zidgetsrc in this shell
 zidgets help      | h         # show help
-zidgets wiki      | w         # open this wiki in your browser
+zidgets docs      | d         # open the docs in your browser
 zidgets init                  # one-time setup (writes ~/.zidgetsrc + wires zshrc)
 ```
 
@@ -117,9 +117,9 @@ If `zidgets s` ever says *"must run as a shell function"*, your `.zshrc` isn't s
 
 ---
 
-## `help` / `h` / `wiki` / `w`
+## `help` / `h` / `docs` / `d`
 
-`help` / `h` print local help. `wiki` / `w` open this wiki in your browser (uses `open` on macOS, `xdg-open` on Linux, `wslview` on WSL).
+`help` / `h` print local help. `docs` / `d` open this docs folder on GitHub in your browser (uses `open` on macOS, `xdg-open` on Linux, `wslview` on WSL).
 
 ---
 
@@ -131,4 +131,4 @@ zidgets init --force               # overwrite ~/.zidgetsrc
 zidgets init --zshrc /path/to/rc   # add the source line to a non-default rc
 ```
 
-One-time setup. See [Installation](Installation).
+One-time setup. See [Installation](Installation.md).

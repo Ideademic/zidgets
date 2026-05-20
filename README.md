@@ -32,7 +32,7 @@ zidgets install ~/dev/my-widget --link           # symlink (live edits for autho
 zidgets list
 zidgets remove zsh-z
 zidgets source                                    # re-source ~/.zidgetsrc
-zidgets wiki                                      # open the wiki
+zidgets docs                                      # open the docs in your browser
 ```
 
 Or skip the CLI entirely — the folder **is** the manifest:
@@ -47,7 +47,7 @@ Every command has a short alias:
 
 ```
 l  list      i  install    r  remove
-s  source    h  help       w  wiki
+s  source    h  help       d  docs
 ```
 
 ## How it stays small
@@ -58,17 +58,17 @@ s  source    h  help       w  wiki
 
 ## OMZ compatibility
 
-Zidgets sets `$ZSH`, `$ZSH_CUSTOM`, `fpath`, and symlinks `$ZSH/plugins → widgets` and `$ZSH/themes → widgets` so OMZ plugins that reference those paths work unchanged. See [OMZ Compatibility](https://github.com/Ideademic/Zidgets/wiki/OMZ-Compatibility) for the full story.
+Zidgets sets `$ZSH`, `$ZSH_CUSTOM`, `fpath`, and symlinks `$ZSH/plugins → widgets` and `$ZSH/themes → widgets` so OMZ plugins that reference those paths work unchanged. See [OMZ Compatibility](docs/OMZ-Compatibility.md) for the full story.
 
 ## Docs
 
-Everything is on the [wiki](https://github.com/Ideademic/Zidgets/wiki):
+Full docs live in [`docs/`](docs/):
 
-- [Installation](https://github.com/Ideademic/Zidgets/wiki/Installation)
-- [Commands](https://github.com/Ideademic/Zidgets/wiki/Commands)
-- [Creating Widgets](https://github.com/Ideademic/Zidgets/wiki/Creating-Widgets)
-- [OMZ Compatibility](https://github.com/Ideademic/Zidgets/wiki/OMZ-Compatibility)
-- [FAQ](https://github.com/Ideademic/Zidgets/wiki/FAQ)
+- [Installation](docs/Installation.md)
+- [Commands](docs/Commands.md)
+- [Creating Widgets](docs/Creating-Widgets.md)
+- [OMZ Compatibility](docs/OMZ-Compatibility.md)
+- [FAQ](docs/FAQ.md)
 
 ## License
 

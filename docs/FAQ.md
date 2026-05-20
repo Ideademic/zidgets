@@ -10,7 +10,7 @@ No. Zidgets's runtime defines exactly one shell function: `zidgets`. No aliases.
 
 ### Why not just write `source ~/.zsh/plugins/*` in my zshrc?
 
-You can. Zidgets is what you get when you keep doing that for a year and the install/remove/source/list/wiki commands stop being worth managing by hand.
+You can. Zidgets is what you get when you keep doing that for a year and the install/remove/source/list/docs commands stop being worth managing by hand.
 
 ### Why call them "widgets" instead of "plugins"?
 

@@ -33,7 +33,7 @@ class Zidgets < Formula
       Then start a new shell (or run `source ~/.zidgetsrc`) and try:
         zidgets install <user/repo>
 
-      Wiki: https://github.com/Ideademic/Zidgets/wiki
+      Docs: https://github.com/Ideademic/Zidgets/tree/main/docs
     EOS
   end
 
