@@ -1,0 +1,473 @@
+#!/usr/bin/env zsh
+# Zidgets - a minimal OhMyZsh alternative.
+# https://github.com/Ideademic/Zidgets
+
+emulate -L zsh
+setopt err_return no_unset pipe_fail extended_glob
+
+ZIDGETS_VERSION="0.1.0"
+ZIDGETS_HOME="${ZIDGETS_HOME:-$HOME/.zidgets}"
+ZIDGETS_WIDGETS="${ZIDGETS_WIDGETS:-$ZIDGETS_HOME/widgets}"
+ZIDGETS_RC="${ZIDGETS_RC:-$HOME/.zidgetsrc}"
+ZIDGETS_WIKI="${ZIDGETS_WIKI:-https://github.com/Ideademic/Zidgets/wiki}"
+ZIDGETS_REPO_URL="https://github.com/Ideademic/Zidgets"
+
+# Where the zidgetsrc template lives. Brew sets this via wrapper; otherwise
+# we fall back to the repo layout relative to this script.
+ZIDGETS_RC_TEMPLATE="${ZIDGETS_RC_TEMPLATE:-${0:A:h}/../lib/zidgetsrc}"
+
+# --- Output helpers -------------------------------------------------------
+if [[ -t 1 ]]; then
+  C_BOLD=$'\e[1m'; C_DIM=$'\e[2m'
+  C_RED=$'\e[31m'; C_GREEN=$'\e[32m'; C_YELLOW=$'\e[33m'
+  C_BLUE=$'\e[34m'; C_MAGENTA=$'\e[35m'; C_CYAN=$'\e[36m'
+  C_RESET=$'\e[0m'
+else
+  C_BOLD=''; C_DIM=''; C_RED=''; C_GREEN=''; C_YELLOW=''
+  C_BLUE=''; C_MAGENTA=''; C_CYAN=''; C_RESET=''
+fi
+
+msg()  { print -- "$@" }
+err()  { print -u2 -- "${C_RED}error:${C_RESET} $@" }
+warn() { print -u2 -- "${C_YELLOW}warn:${C_RESET}  $@" }
+ok()   { print -- "${C_GREEN}✓${C_RESET} $@" }
+info() { print -- "${C_BLUE}→${C_RESET} $@" }
+die()  { err "$@"; exit 1 }
+
+# --- Help -----------------------------------------------------------------
+cmd_help() {
+  cat <<EOF
+${C_BOLD}zidgets${C_RESET} ${C_DIM}${ZIDGETS_VERSION}${C_RESET} — a minimal OhMyZsh alternative
+
+${C_BOLD}usage:${C_RESET}
+  zidgets <command> [args]
+
+${C_BOLD}commands:${C_RESET}
+  ${C_GREEN}list${C_RESET}, ${C_GREEN}l${C_RESET}                list installed widgets
+  ${C_GREEN}install${C_RESET}, ${C_GREEN}i${C_RESET} ${C_DIM}<link>${C_RESET}     install a widget from a git URL or raw file URL
+  ${C_GREEN}remove${C_RESET},  ${C_GREEN}r${C_RESET} ${C_DIM}<name>${C_RESET}     remove an installed widget
+  ${C_GREEN}source${C_RESET},  ${C_GREEN}s${C_RESET}              re-source ~/.zidgetsrc in the current shell
+  ${C_GREEN}help${C_RESET},    ${C_GREEN}h${C_RESET} ${C_DIM}/ wiki, w${C_RESET}  open the Zidgets wiki
+
+${C_BOLD}setup:${C_RESET}
+  ${C_GREEN}init${C_RESET}                  install ~/.zidgetsrc and wire it into ~/.zshrc
+
+${C_BOLD}flags:${C_RESET}
+  ${C_DIM}--version${C_RESET}             print version
+  ${C_DIM}--name <n>${C_RESET}            (install) override the widget name
+  ${C_DIM}--link, -L${C_RESET}            (install) symlink a local file or dir instead of copying
+
+${C_BOLD}examples:${C_RESET}
+  ${C_DIM}# github shorthand${C_RESET}
+  zidgets i agkozak/zsh-z
+  ${C_DIM}# full git URL${C_RESET}
+  zidgets i https://github.com/zsh-users/zsh-autosuggestions
+  ${C_DIM}# raw single-file widget (great for prompts)${C_RESET}
+  zidgets i https://raw.githubusercontent.com/you/widgets/main/mytheme.zsh-theme
+  ${C_DIM}# install a local file you wrote${C_RESET}
+  zidgets i ./my-prompt.zsh-theme
+  ${C_DIM}# symlink a local widget you're actively iterating on${C_RESET}
+  zidgets i ~/dev/my-widget --link
+
+${C_BOLD}or skip the CLI:${C_RESET}
+  ${C_DIM}# the widgets dir is the manifest — just drop a file in${C_RESET}
+  mkdir -p ~/.zidgets/widgets/myhack
+  \$EDITOR ~/.zidgets/widgets/myhack/myhack.plugin.zsh
+  zidgets s   ${C_DIM}# re-source${C_RESET}
+
+${C_DIM}wiki: ${ZIDGETS_WIKI}${C_RESET}
+EOF
+}
+
+# --- Version --------------------------------------------------------------
+cmd_version() {
+  print -- "zidgets ${ZIDGETS_VERSION}"
+}
+
+# --- list -----------------------------------------------------------------
+cmd_list() {
+  if [[ ! -d "$ZIDGETS_WIDGETS" ]] || [[ -z "$(ls -A "$ZIDGETS_WIDGETS" 2>/dev/null)" ]]; then
+    msg "${C_DIM}no widgets installed.${C_RESET}"
+    msg "${C_DIM}try:${C_RESET} zidgets install ${C_CYAN}<git-url-or-shorthand>${C_RESET}"
+    return 0
+  fi
+
+  msg "${C_BOLD}installed widgets${C_RESET} ${C_DIM}(${ZIDGETS_WIDGETS})${C_RESET}"
+  local widget_dir name origin state kind
+  # (-/) = directories and symlinks-to-directories
+  for widget_dir in "$ZIDGETS_WIDGETS"/*(N-/); do
+    name="${widget_dir:t}"
+    [[ "$name" = .* ]] && continue
+
+    origin="?"
+    [[ -f "$widget_dir/.zidgets-origin" ]] && origin="$(<"$widget_dir/.zidgets-origin")"
+
+    state="${C_GREEN}enabled${C_RESET}"
+    [[ -f "$widget_dir/.zidgets-disabled" ]] && state="${C_DIM}disabled${C_RESET}"
+
+    kind="plugin"
+    if   [[ -f "$widget_dir/$name.zsh-theme" ]]; then kind="theme"
+    elif [[ -f "$widget_dir/$name.plugin.zsh" ]]; then kind="plugin"
+    elif [[ -f "$widget_dir/plugin.zsh"       ]]; then kind="plugin"
+    elif [[ -f "$widget_dir/init.zsh"         ]]; then kind="plugin"
+    elif [[ -f "$widget_dir/$name.zsh"        ]]; then kind="plugin"
+    else kind="${C_YELLOW}unknown${C_RESET}"
+    fi
+
+    printf "  ${C_CYAN}%-24s${C_RESET} ${C_DIM}%-7s${C_RESET}  %s  ${C_DIM}%s${C_RESET}\n" \
+      "$name" "$kind" "$state" "$origin"
+  done
+}
+
+# --- install --------------------------------------------------------------
+# Detect mode (local file/dir, git, raw http file) and derive a widget name.
+_zidgets_detect_mode() {
+  local link="$1"
+  # A path that already exists on disk is a local install — no network.
+  if [[ -e "$link" ]]; then
+    print -- "local"; return
+  fi
+  case "$link" in
+    /*|./*|../*|~*)
+      # Looks like a path even if it doesn't exist (let install() error out
+      # with a useful message instead of treating ./foo as a git URL).
+      print -- "local"; return ;;
+  esac
+  case "$link" in
+    *.plugin.zsh|*.zsh-theme|*.zsh-completion|*.zsh)
+      print -- "file" ;;
+    git@*|git://*|*.git|*.git/)
+      print -- "git" ;;
+    https://github.com/*/*|https://gitlab.com/*/*|https://bitbucket.org/*/*|https://codeberg.org/*/*|https://sr.ht/*/*)
+      print -- "git" ;;
+    [a-zA-Z0-9_.-]##/[a-zA-Z0-9_.-]##)
+      # github shorthand: user/repo
+      print -- "git" ;;
+    http://*|https://*)
+      print -- "file" ;;
+    *)
+      print -- "git" ;;
+  esac
+}
+
+_zidgets_expand_link() {
+  # Expand github shorthand "user/repo" -> "https://github.com/user/repo"
+  local link="$1"
+  if [[ "$link" == [a-zA-Z0-9_.-]##/[a-zA-Z0-9_.-]## ]]; then
+    print -- "https://github.com/$link"
+    return
+  fi
+  print -- "$link"
+}
+
+_zidgets_derive_name() {
+  local link="$1" mode="$2" name
+  # Expand leading ~ so we can strip a trailing slash from directory paths.
+  case "$link" in ~*) link="${link/#\~/$HOME}" ;; esac
+  # Strip trailing slash so basename of a dir works.
+  link="${link%/}"
+  name="${link##*/}"
+  case "$mode" in
+    git)
+      name="${name%.git}"
+      ;;
+    file)
+      name="${name%.plugin.zsh}"
+      name="${name%.zsh-theme}"
+      name="${name%.zsh-completion}"
+      name="${name%.zsh}"
+      ;;
+    local)
+      # If it's a file, strip zsh extension. If a dir, keep basename.
+      if [[ ! -d "$link" ]]; then
+        name="${name%.plugin.zsh}"
+        name="${name%.zsh-theme}"
+        name="${name%.zsh-completion}"
+        name="${name%.zsh}"
+      fi
+      ;;
+  esac
+  # Strip any remaining query/fragment (for URLs)
+  name="${name%%[?#]*}"
+  print -- "$name"
+}
+
+cmd_install() {
+  local link="" override_name="" mode_override="" use_link=0
+  while (( $# )); do
+    case "$1" in
+      --name) override_name="${2:-}"; shift 2 ;;
+      --name=*) override_name="${1#--name=}"; shift ;;
+      --git) mode_override="git"; shift ;;
+      --file|--raw) mode_override="file"; shift ;;
+      --local) mode_override="local"; shift ;;
+      --link|-L) use_link=1; shift ;;
+      -h|--help) cmd_help; return 0 ;;
+      --) shift; link="${1:-}"; break ;;
+      -*) die "unknown flag for install: $1" ;;
+      *) [[ -z "$link" ]] && link="$1" || die "unexpected argument: $1"; shift ;;
+    esac
+  done
+  [[ -n "$link" ]] || die "install: missing <link>. usage: zidgets install <git-url|user/repo|raw-file-url|local-path>"
+
+  local mode
+  if [[ -n "$mode_override" ]]; then
+    mode="$mode_override"
+  else
+    mode="$(_zidgets_detect_mode "$link")"
+  fi
+  # Expand `user/repo` -> github URL only when we've already decided this is
+  # a git install. Otherwise `./foo` would falsely match the shorthand pattern.
+  if [[ "$mode" == "git" ]]; then
+    link="$(_zidgets_expand_link "$link")"
+  fi
+
+  local name="${override_name:-$(_zidgets_derive_name "$link" "$mode")}"
+  [[ -n "$name" ]] || die "could not derive a widget name from: $link (try --name)"
+  # sanitize
+  if [[ ! "$name" =~ ^[a-zA-Z0-9_.-]+$ ]]; then
+    die "invalid widget name '$name'. allowed: letters, digits, dot, dash, underscore."
+  fi
+
+  mkdir -p "$ZIDGETS_WIDGETS"
+  local dest="$ZIDGETS_WIDGETS/$name"
+  if [[ -e "$dest" ]]; then
+    die "widget '$name' already exists at $dest. remove it first with: zidgets remove $name"
+  fi
+
+  if (( use_link )) && [[ "$mode" != "local" ]]; then
+    die "--link only makes sense for local paths (mode is '$mode')."
+  fi
+
+  case "$mode" in
+    git)
+      info "cloning ${C_CYAN}$link${C_RESET} as ${C_BOLD}$name${C_RESET}…"
+      command -v git >/dev/null 2>&1 || die "git is required for git installs but was not found in PATH"
+      if ! git clone --depth 1 --quiet "$link" "$dest"; then
+        err "clone failed."
+        rm -rf "$dest" 2>/dev/null
+        return 1
+      fi
+      print -r -- "$link" > "$dest/.zidgets-origin"
+      ;;
+    local)
+      # Expand ~ if still present after argument-parsing quoting.
+      case "$link" in ~*) link="${link/#\~/$HOME}" ;; esac
+      [[ -e "$link" ]] || die "local path does not exist: $link"
+      # Absolute-ify so symlinks resolve from anywhere.
+      link="${link:A}"
+
+      local linked_dir=0
+      if [[ -d "$link" ]]; then
+        if (( use_link )); then
+          info "linking directory ${C_CYAN}$link${C_RESET} as ${C_BOLD}$name${C_RESET}…"
+          ln -s "$link" "$dest"
+          linked_dir=1
+        else
+          info "copying directory ${C_CYAN}$link${C_RESET} as ${C_BOLD}$name${C_RESET}…"
+          cp -R "$link" "$dest"
+        fi
+      else
+        # Single-file local install: drop the file into a fresh widget dir,
+        # preserving OMZ-style filename suffixes so the rc picks it up.
+        local fname
+        case "$link" in
+          *.plugin.zsh)     fname="$name.plugin.zsh" ;;
+          *.zsh-theme)      fname="$name.zsh-theme" ;;
+          *.zsh-completion) fname="$name.zsh-completion" ;;
+          *.zsh)            fname="$name.plugin.zsh" ;;
+          *)                fname="$name.plugin.zsh" ;;
+        esac
+        mkdir -p "$dest"
+        if (( use_link )); then
+          info "linking file ${C_CYAN}$link${C_RESET} as ${C_BOLD}$name/$fname${C_RESET}…"
+          ln -s "$link" "$dest/$fname"
+        else
+          info "copying file ${C_CYAN}$link${C_RESET} as ${C_BOLD}$name/$fname${C_RESET}…"
+          cp "$link" "$dest/$fname"
+        fi
+      fi
+      # Skip writing origin into a symlinked directory — it would land in
+      # the source tree. For all other local installs, record it.
+      if (( ! linked_dir )); then
+        print -r -- "local:$link" > "$dest/.zidgets-origin"
+      fi
+      ;;
+    file)
+      info "downloading ${C_CYAN}$link${C_RESET} as ${C_BOLD}$name${C_RESET}…"
+      mkdir -p "$dest"
+      # Decide filename: preserve OMZ suffixes where possible.
+      local fname
+      case "$link" in
+        *.plugin.zsh)     fname="$name.plugin.zsh" ;;
+        *.zsh-theme)      fname="$name.zsh-theme" ;;
+        *.zsh-completion) fname="$name.zsh-completion" ;;
+        *.zsh)            fname="$name.plugin.zsh" ;;
+        *)                fname="$name.plugin.zsh" ;;
+      esac
+      if command -v curl >/dev/null 2>&1; then
+        if ! curl -fsSL "$link" -o "$dest/$fname"; then
+          err "download failed."
+          rm -rf "$dest" 2>/dev/null
+          return 1
+        fi
+      elif command -v wget >/dev/null 2>&1; then
+        if ! wget -q "$link" -O "$dest/$fname"; then
+          err "download failed."
+          rm -rf "$dest" 2>/dev/null
+          return 1
+        fi
+      else
+        rm -rf "$dest"
+        die "need curl or wget to install file widgets"
+      fi
+      print -r -- "$link" > "$dest/.zidgets-origin"
+      ;;
+    *)
+      die "internal error: unknown install mode '$mode'"
+      ;;
+  esac
+
+  ok "installed ${C_BOLD}$name${C_RESET} → ${C_DIM}$dest${C_RESET}"
+  msg "  ${C_DIM}re-sourcing on return to your shell. if this was run as 'command zidgets',"
+  msg "  run:${C_RESET} source ~/.zidgetsrc"
+}
+
+# --- remove ---------------------------------------------------------------
+cmd_remove() {
+  local name="" yes=0
+  while (( $# )); do
+    case "$1" in
+      -y|--yes) yes=1; shift ;;
+      -h|--help) cmd_help; return 0 ;;
+      -*) die "unknown flag for remove: $1" ;;
+      *) [[ -z "$name" ]] && name="$1" || die "unexpected argument: $1"; shift ;;
+    esac
+  done
+  [[ -n "$name" ]] || die "remove: missing <name>. usage: zidgets remove <name>"
+
+  local dest="$ZIDGETS_WIDGETS/$name"
+  if [[ ! -e "$dest" && ! -L "$dest" ]]; then
+    die "no widget named '$name' at $dest"
+  fi
+
+  if (( ! yes )) && [[ -t 0 ]]; then
+    if [[ -L "$dest" ]]; then
+      print -n -- "${C_YELLOW}remove${C_RESET} ${C_BOLD}$name${C_RESET} ${C_DIM}(symlink only — target untouched)${C_RESET}? ${C_DIM}[y/N]${C_RESET} "
+    else
+      print -n -- "${C_YELLOW}remove${C_RESET} ${C_BOLD}$name${C_RESET}? ${C_DIM}[y/N]${C_RESET} "
+    fi
+    local reply; read -r reply
+    case "$reply" in
+      y|Y|yes|YES) ;;
+      *) msg "aborted."; return 1 ;;
+    esac
+  fi
+
+  # Symlink: unlink only, never traverse the target.
+  if [[ -L "$dest" ]]; then
+    rm -- "$dest"
+  else
+    rm -rf -- "$dest"
+  fi
+  ok "removed ${C_BOLD}$name${C_RESET}"
+  msg "  ${C_DIM}note: aliases/functions defined by the removed widget remain in the${C_RESET}"
+  msg "  ${C_DIM}current shell until you restart it (exec zsh).${C_RESET}"
+}
+
+# --- source (informational only; the function in .zidgetsrc handles it) ---
+cmd_source() {
+  cat >&2 <<EOF
+${C_YELLOW}note:${C_RESET} 'zidgets source' must run as a shell function, not a subprocess.
+Make sure your ~/.zshrc contains:
+
+  source ~/.zidgetsrc
+
+Then in a new shell, 'zidgets source' will work. To force-reload right now,
+run this directly:
+
+  source ~/.zidgetsrc
+EOF
+  return 1
+}
+
+# --- wiki / help docs -----------------------------------------------------
+cmd_wiki() {
+  msg "${C_BOLD}Zidgets wiki:${C_RESET} ${C_CYAN}${ZIDGETS_WIKI}${C_RESET}"
+  local opener=""
+  if   command -v open       >/dev/null 2>&1; then opener="open"
+  elif command -v xdg-open   >/dev/null 2>&1; then opener="xdg-open"
+  elif command -v wslview    >/dev/null 2>&1; then opener="wslview"
+  fi
+  if [[ -n "$opener" ]]; then
+    "$opener" "$ZIDGETS_WIKI" >/dev/null 2>&1 &!
+  else
+    msg "${C_DIM}no browser opener found. open the URL above manually.${C_RESET}"
+  fi
+}
+
+# --- init: write .zidgetsrc and wire it into .zshrc -----------------------
+cmd_init() {
+  local force=0 zshrc="$HOME/.zshrc"
+  while (( $# )); do
+    case "$1" in
+      -f|--force) force=1; shift ;;
+      --zshrc) zshrc="${2:-}"; shift 2 ;;
+      --zshrc=*) zshrc="${1#--zshrc=}"; shift ;;
+      -h|--help) cmd_help; return 0 ;;
+      *) die "unknown argument: $1" ;;
+    esac
+  done
+
+  [[ -f "$ZIDGETS_RC_TEMPLATE" ]] || die "zidgetsrc template not found at: $ZIDGETS_RC_TEMPLATE"
+
+  if [[ -e "$ZIDGETS_RC" ]] && (( ! force )); then
+    warn "$ZIDGETS_RC already exists. use --force to overwrite."
+  else
+    cp "$ZIDGETS_RC_TEMPLATE" "$ZIDGETS_RC"
+    ok "wrote ${C_BOLD}$ZIDGETS_RC${C_RESET}"
+  fi
+
+  mkdir -p "$ZIDGETS_WIDGETS"
+
+  local source_line="source ~/.zidgetsrc"
+  local comment_line="# Zidgets - minimal OMZ alternative. See ${ZIDGETS_REPO_URL}"
+
+  if [[ -f "$zshrc" ]] && grep -qE '^\s*source\s+~/\.zidgetsrc\b' "$zshrc"; then
+    info "${C_DIM}$zshrc already sources ~/.zidgetsrc — leaving it as-is.${C_RESET}"
+  else
+    {
+      print -- ""
+      print -- "$comment_line"
+      print -- "$source_line"
+    } >> "$zshrc"
+    ok "appended source line to ${C_BOLD}$zshrc${C_RESET}"
+  fi
+
+  msg ""
+  msg "next: start a new shell, or run ${C_CYAN}source ~/.zidgetsrc${C_RESET}"
+  msg "then: ${C_CYAN}zidgets install <git-url-or-shorthand>${C_RESET}"
+}
+
+# --- dispatch -------------------------------------------------------------
+main() {
+  if (( $# == 0 )); then
+    cmd_help
+    return 0
+  fi
+
+  local cmd="$1"; shift
+  case "$cmd" in
+    -h|--help|help|h)         cmd_help ;;
+    -v|--version|version)     cmd_version ;;
+    l|list|ls)                cmd_list "$@" ;;
+    i|install|add)            cmd_install "$@" ;;
+    r|rm|remove|uninstall)    cmd_remove "$@" ;;
+    s|source)                 cmd_source "$@" ;;
+    w|wiki)                   cmd_wiki "$@" ;;
+    init|setup)               cmd_init "$@" ;;
+    *)                        err "unknown command: $cmd"; print "" >&2; cmd_help >&2; return 2 ;;
+  esac
+}
+
+main "$@"

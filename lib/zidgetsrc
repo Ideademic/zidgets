@@ -1,0 +1,98 @@
+# Zidgets - a minimal OhMyZsh alternative.
+# https://github.com/Ideademic/Zidgets
+#
+# This file is sourced from your .zshrc. It loads installed widgets and
+# defines the `zidgets` shell function so that commands like
+# `zidgets source` and `zidgets install` work in the current shell.
+
+# --- Configuration ---------------------------------------------------------
+: ${ZIDGETS_HOME:=$HOME/.zidgets}
+: ${ZIDGETS_WIDGETS:=$ZIDGETS_HOME/widgets}
+: ${ZIDGETS_RC:=$HOME/.zidgetsrc}
+: ${ZIDGETS_WIKI:=https://github.com/Ideademic/Zidgets/wiki}
+export ZIDGETS_HOME ZIDGETS_WIDGETS ZIDGETS_RC ZIDGETS_WIKI
+
+# --- OhMyZsh compatibility shims ------------------------------------------
+# Many OMZ plugins read $ZSH and $ZSH_CUSTOM to find their assets, so we
+# point them at the Zidgets layout. $ZSH/plugins/<name>/<file> and
+# $ZSH/themes/<name>/<file> are then reachable via symlinks.
+: ${ZSH:=$ZIDGETS_HOME}
+: ${ZSH_CUSTOM:=$ZIDGETS_HOME/custom}
+export ZSH ZSH_CUSTOM
+
+[[ -d "$ZIDGETS_WIDGETS" ]] || mkdir -p "$ZIDGETS_WIDGETS"
+[[ -d "$ZSH_CUSTOM"      ]] || mkdir -p "$ZSH_CUSTOM"
+[[ -e "$ZIDGETS_HOME/plugins" ]] || ln -sfn "$ZIDGETS_WIDGETS" "$ZIDGETS_HOME/plugins" 2>/dev/null
+[[ -e "$ZIDGETS_HOME/themes"  ]] || ln -sfn "$ZIDGETS_WIDGETS" "$ZIDGETS_HOME/themes"  2>/dev/null
+
+# --- Load widgets ---------------------------------------------------------
+_zidgets_load() {
+  emulate -L zsh
+  setopt local_options null_glob
+
+  local widget_dir widget_name candidate
+  # (-/) = directories and symlinks-to-directories
+  for widget_dir in "$ZIDGETS_WIDGETS"/*(N-/); do
+    widget_name="${widget_dir:t}"
+    [[ "$widget_name" = .* ]] && continue
+    [[ -f "$widget_dir/.zidgets-disabled" ]] && continue
+
+    # fpath: enable widget-local function autoload + completion files (_name)
+    fpath=("$widget_dir" $fpath)
+
+    # Source the first matching file in OMZ-style priority order.
+    for candidate in \
+      "$widget_dir/$widget_name.plugin.zsh" \
+      "$widget_dir/$widget_name.zsh-theme" \
+      "$widget_dir/init.zsh" \
+      "$widget_dir/plugin.zsh" \
+      "$widget_dir/$widget_name.zsh"
+    do
+      if [[ -f "$candidate" ]]; then
+        source "$candidate"
+        break
+      fi
+    done
+  done
+}
+_zidgets_load
+unset -f _zidgets_load
+
+# --- Completion init ------------------------------------------------------
+# Many widgets ship completion files. Run compinit once so they're picked up.
+if [[ -z $ZIDGETS_SKIP_COMPINIT ]]; then
+  autoload -Uz compinit
+  local _zidgets_zcompdump="${XDG_CACHE_HOME:-$HOME/.cache}/zidgets/zcompdump-${HOST}-${ZSH_VERSION}"
+  [[ -d "${_zidgets_zcompdump:h}" ]] || mkdir -p "${_zidgets_zcompdump:h}" 2>/dev/null
+  compinit -C -d "$_zidgets_zcompdump" 2>/dev/null || compinit -C 2>/dev/null
+  unset _zidgets_zcompdump
+fi
+
+# --- zidgets shell function ----------------------------------------------
+# Dispatches to the `zidgets` binary, but handles `source` in the current
+# shell (a subprocess can't re-source for us). After install/remove we
+# re-source so widget changes show up immediately.
+zidgets() {
+  emulate -L zsh
+  local cmd="$1"
+  case "$cmd" in
+    s|source)
+      source "$ZIDGETS_RC"
+      return $?
+      ;;
+    "")
+      command zidgets
+      return $?
+      ;;
+    *)
+      command zidgets "$@"
+      local rc=$?
+      case "$cmd" in
+        i|install|r|remove)
+          [[ $rc -eq 0 ]] && source "$ZIDGETS_RC"
+          ;;
+      esac
+      return $rc
+      ;;
+  esac
+}
